@@ -1,0 +1,17 @@
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\config\ElasticsearchConfig.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\config\RedditApiConfig.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\indexing\ElasticsearchIndexer.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\indexing\PostDocumentMapper.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\ingestion\IngestionScheduler.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\ingestion\RedditApiClient.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\ingestion\RedditApiDtos.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\ingestion\RedditAuthService.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\model\RedditPost.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\model\RedditPostDocument.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\RedditSearchApplication.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\repository\RedditPostRepository.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\repository\RedditPostSearchRepository.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\search\AutocompleteController.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\search\SearchController.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\search\SearchResponse.java
+D:\github\RedditSearchEngine\backend\src\main\java\com\example\redditsearch\search\SearchService.java
