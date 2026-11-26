@@ -15,5 +15,8 @@ import java.util.List;
 public class SearchResponse {
     private String query;
     private long totalHits;
+    private int page;
+    private int size;
+    private int totalPages;
     private List<RedditPostDocument> results;
 }

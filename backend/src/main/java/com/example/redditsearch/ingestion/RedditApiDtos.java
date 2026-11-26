@@ -6,6 +6,9 @@ import lombok.Data;
 
 import java.util.List;
 
+/**
+ * Minimal DTOs for the parts of Reddit's JSON we consume.
+ */
 public class RedditApiDtos {
 
     @Data
@@ -26,7 +29,7 @@ public class RedditApiDtos {
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class ChildNode {
-        private String kind;
+        private String kind; // "t3" for posts
         private PostData data;
     }
 
@@ -34,7 +37,8 @@ public class RedditApiDtos {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public static class PostData {
         private String id;
-        private String name; // This is the unique fullname (e.g., t3_abc123)
+        private String name; // Unique fullname (e.g., t3_abc123)
+        private String subreddit;
         private String title;
         private String selftext;
         private String author;
@@ -46,7 +50,7 @@ public class RedditApiDtos {
         private Integer numComments;
 
         @JsonProperty("created_utc")
-        private Double createdUtc; // Reddit API returns created_utc as a Double epoch second
+        private Double createdUtc; // Epoch seconds (may contain a fraction)
     }
 
     @Data
@@ -62,5 +66,8 @@ public class RedditApiDtos {
         private Long expiresIn;
 
         private String scope;
+
+        /** Reddit returns HTTP 200 with {"error": "invalid_grant"} for bad username/password. */
+        private String error;
     }
 }

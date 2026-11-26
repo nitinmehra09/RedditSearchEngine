@@ -10,14 +10,16 @@ public class PostDocumentMapper {
         if (post == null) {
             return null;
         }
+        int safeScore = post.getScore() == null ? 0 : Math.max(0, post.getScore());
+        int safeComments = post.getNumComments() == null ? 0 : Math.max(0, post.getNumComments());
         return RedditPostDocument.builder()
                 .id(post.getId())
-                .subreddit(post.getSubreddit())
+                .subreddit(post.getSubreddit() == null ? null : post.getSubreddit().toLowerCase())
                 .title(post.getTitle())
                 .selftext(post.getSelftext())
                 .author(post.getAuthor())
-                .score(post.getScore())
-                .numComments(post.getNumComments())
+                .score(safeScore)
+                .numComments(safeComments)
                 .createdUtc(post.getCreatedUtc())
                 .permalink(post.getPermalink())
                 .build();

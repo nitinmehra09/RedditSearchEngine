@@ -1,344 +1,399 @@
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  fetchStatus,
+  fetchSubreddits,
+  reindex,
+  searchPosts,
+  seedSampleData,
+  triggerIngest,
+} from './api';
 import SearchBar from './components/SearchBar';
 import Filters from './components/Filters';
 import ResultsList from './components/ResultsList';
+import OnboardingCard from './components/OnboardingCard';
+import PostModal from './components/PostModal';
+
+const PAGE_SIZE = 10;
 
 export default function App() {
-  // Search parameters state
   const [query, setQuery] = useState('');
-  const [selectedSubreddit, setSelectedSubreddit] = useState(null);
+  const [selectedSubreddits, setSelectedSubreddits] = useState([]);
   const [sortBy, setSortBy] = useState('relevance');
   const [page, setPage] = useState(0);
-  const pageSize = 10;
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  // Data fetching state
   const [subreddits, setSubreddits] = useState([]);
+  const [status, setStatus] = useState(null);
   const [results, setResults] = useState([]);
   const [totalHits, setTotalHits] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  const [totalPages, setTotalPages] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [searchError, setSearchError] = useState(null);
 
-  // Modal details state
+  const [pending, setPending] = useState({});
   const [selectedPostId, setSelectedPostId] = useState(null);
-  const [selectedPostDetails, setSelectedPostDetails] = useState(null);
-  const [modalLoading, setModalLoading] = useState(false);
-
-  // Status feedback state
   const [alertMessage, setAlertMessage] = useState(null);
-
-  // Fetch subreddits list on mount
-  useEffect(() => {
-    async function fetchSubreddits() {
-      try {
-        const response = await fetch('/api/subreddits');
-        if (response.ok) {
-          const list = await response.json();
-          setSubreddits(list);
-        }
-      } catch (err) {
-        console.error('Error fetching subreddits list:', err);
-      }
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('reddit-search-theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
     }
-    fetchSubreddits();
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('reddit-search-theme', theme);
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }, [theme]);
+
+  const showAlert = useCallback((message, type = 'success') => {
+    setAlertMessage({ message, type });
   }, []);
 
-  // Fetch search results whenever search parameters change
   useEffect(() => {
-    async function fetchResults() {
-      setIsLoading(true);
-      try {
-        let url = `/api/search?q=${encodeURIComponent(query)}&sortBy=${sortBy}&page=${page}&size=${pageSize}`;
-        if (selectedSubreddit) {
-          url += `&subreddit=${encodeURIComponent(selectedSubreddit)}`;
-        }
-        
-        const response = await fetch(url);
-        if (response.ok) {
-          const data = await response.json();
-          setResults(data.results || []);
-          setTotalHits(data.totalHits || 0);
-        }
-      } catch (err) {
-        console.error('Error fetching search results:', err);
-      } finally {
+    if (!alertMessage) return undefined;
+    const timer = setTimeout(() => setAlertMessage(null), 5000);
+    return () => clearTimeout(timer);
+  }, [alertMessage]);
+
+  const loadMetadata = useCallback(async (signal) => {
+    const [subsRes, statusRes] = await Promise.allSettled([
+      fetchSubreddits({ signal }),
+      fetchStatus({ signal }),
+    ]);
+    if (signal?.aborted) return;
+    if (subsRes.status === 'fulfilled' && Array.isArray(subsRes.value)) {
+      setSubreddits(subsRes.value);
+    }
+    if (statusRes.status === 'fulfilled' && statusRes.value) {
+      setStatus(statusRes.value);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadMetadata(controller.signal);
+    return () => controller.abort();
+  }, [loadMetadata]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setSearchError(null);
+
+    searchPosts(
+      {
+        q: query,
+        subreddits: selectedSubreddits,
+        sortBy,
+        page,
+        size: PAGE_SIZE,
+      },
+      { signal: controller.signal }
+    )
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const hits = Number(data?.totalHits ?? 0);
+        const pages =
+          typeof data?.totalPages === 'number'
+            ? data.totalPages
+            : Math.ceil(hits / PAGE_SIZE);
+        setResults(Array.isArray(data?.results) ? data.results : []);
+        setTotalHits(hits);
+        setTotalPages(pages);
         setIsLoading(false);
-      }
-    }
-
-    fetchResults();
-  }, [query, selectedSubreddit, sortBy, page]);
-
-  // Fetch post details when a post card is clicked
-  useEffect(() => {
-    if (!selectedPostId) {
-      setSelectedPostDetails(null);
-      return;
-    }
-
-    async function fetchPostDetail() {
-      setModalLoading(true);
-      try {
-        const response = await fetch(`/api/posts/${selectedPostId}`);
-        if (response.ok) {
-          const details = await response.json();
-          setSelectedPostDetails(details);
-        }
-      } catch (err) {
-        console.error('Error fetching post details:', err);
-      } finally {
-        setModalLoading(false);
-      }
-    }
-
-    fetchPostDetail();
-  }, [selectedPostId]);
-
-  // Trigger manual API Ingestion
-  const handleIngestTrigger = async (sub) => {
-    showAlert(`Starting sync for r/${sub}...`, 'info');
-    try {
-      const response = await fetch(`/api/admin/ingest/${sub}?limit=25`, {
-        method: 'POST',
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || controller.signal.aborted) return;
+        setResults([]);
+        setTotalHits(0);
+        setTotalPages(0);
+        setSearchError(err.message || 'Search failed.');
+        setIsLoading(false);
       });
-      if (response.ok) {
-        const posts = await response.json();
-        showAlert(`Successfully fetched & indexed ${posts.length} posts for r/${sub}!`, 'success');
-        // Refresh search results to show new data
-        setPage(0);
-        // Quick trigger refresh
-        setQuery(prev => prev + ' ');
-        setTimeout(() => setQuery(prev => prev.trim()), 50);
-      } else {
-        showAlert(`Ingestion failed. Ensure Reddit API credentials are configured.`, 'error');
-      }
+
+    return () => controller.abort();
+  }, [query, selectedSubreddits, sortBy, page, refreshKey]);
+
+  const setBusy = (key, value) => {
+    setPending((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const triggerRefresh = async () => {
+    await loadMetadata();
+    setPage(0);
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleIngest = async (sub) => {
+    const key = `ingest:${sub}`;
+    setBusy(key, true);
+    showAlert(`Syncing r/${sub}...`, 'info');
+    try {
+      const res = await triggerIngest(sub, 25);
+      const fetched = res?.fetchedCount ?? 0;
+      const indexed = res?.indexedCount ?? fetched;
+      showAlert(`Synced r/${sub}: fetched ${fetched}, indexed ${indexed} posts.`, 'success');
+      await triggerRefresh();
     } catch (err) {
-      console.error('Error triggering manual ingestion:', err);
-      showAlert(`Network error: Ingestion trigger failed.`, 'error');
+      showAlert(err.message || `Ingestion failed for r/${sub}.`, 'error');
+    } finally {
+      setBusy(key, false);
     }
   };
 
-  const showAlert = (message, type = 'success') => {
-    setAlertMessage({ message, type });
-    setTimeout(() => setAlertMessage(null), 5000);
+  const handleSeed = async () => {
+    setBusy('seed', true);
+    try {
+      const res = await seedSampleData();
+      const indexed = res?.indexedCount ?? res?.fetchedCount ?? 0;
+      showAlert(`Loaded ${indexed} sample posts into PostgreSQL and Elasticsearch.`, 'success');
+      await triggerRefresh();
+    } catch (err) {
+      showAlert(err.message || 'Failed to load sample data.', 'error');
+    } finally {
+      setBusy('seed', false);
+    }
+  };
+
+  const handleReindex = async () => {
+    setBusy('reindex', true);
+    try {
+      const res = await reindex();
+      showAlert(`Rebuilt search index (${res?.reindexedCount ?? 0} documents).`, 'success');
+      await triggerRefresh();
+    } catch (err) {
+      showAlert(err.message || 'Failed to rebuild search index.', 'error');
+    } finally {
+      setBusy('reindex', false);
+    }
+  };
+
+  const handleReset = () => {
+    setQuery('');
+    setSelectedSubreddits([]);
+    setSortBy('relevance');
+    setPage(0);
   };
 
   const handleSearch = (newQuery) => {
     setQuery(newQuery);
-    setPage(0); // Reset page on new query
+    setPage(0);
   };
 
-  const handleSubredditSelect = (sub) => {
-    setSelectedSubreddit(sub);
-    setPage(0); // Reset page on filter change
+  const handleToggleSubreddit = (sub) => {
+    setSelectedSubreddits((prev) =>
+      prev.includes(sub) ? prev.filter((item) => item !== sub) : [...prev, sub]
+    );
+    setPage(0);
+  };
+
+  const handleClearSubreddits = () => {
+    setSelectedSubreddits([]);
+    setPage(0);
   };
 
   const handleSortChange = (newSortBy) => {
     setSortBy(newSortBy);
-    setPage(0); // Reset page on sort change
+    setPage(0);
   };
 
-  const totalPages = Math.ceil(totalHits / pageSize);
+  const showOnboarding =
+    !isLoading &&
+    !searchError &&
+    status !== null &&
+    status.elasticsearchDocCount === 0 &&
+    totalHits === 0 &&
+    query.trim() === '' &&
+    selectedSubreddits.length === 0;
+
+  const swaggerUrl = `${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8080'}/swagger-ui/index.html`;
+  const indexedDocs = status?.elasticsearchDocCount ?? 0;
+  const subCount = subreddits.length;
 
   return (
-    <div className="app-container">
-      {/* Toast Alert Notification */}
-      {alertMessage && (
-        <div
-          style={{
-            position: 'fixed',
-            top: '20px',
-            right: '20px',
-            padding: '1rem 1.5rem',
-            borderRadius: '10px',
-            background: alertMessage.type === 'error' ? '#ef4444' : alertMessage.type === 'info' ? '#3b82f6' : '#10b981',
-            color: 'white',
-            fontWeight: 600,
-            fontSize: '0.9rem',
-            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.3)',
-            zIndex: 9999,
-            animation: 'slideUp 0.3s ease-out'
-          }}
-        >
-          {alertMessage.message}
-        </div>
-      )}
+    <>
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
 
-      {/* Header */}
-      <header className="app-header">
-        <div className="logo-container" onClick={() => handleSearch('')}>
-          <div className="logo-icon">R</div>
-          <h1 className="logo-text">Reddit<span>Search</span></h1>
-        </div>
-        <div className="admin-actions">
-          <a
-            href="http://localhost:8080/swagger-ui/index.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary"
-            style={{ display: 'flex', gap: '8px', alignItems: 'center', textDecoration: 'none', fontSize: '0.85rem' }}
+      <header className="nav">
+        <div className="wrap nav__wrap">
+          <button
+            type="button"
+            className="brand-btn"
+            onClick={handleReset}
+            aria-label="Reset search"
           >
-            <span>Swagger Docs</span>
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" style={{ width: '14px', height: '14px' }}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-            </svg>
-          </a>
+            <span className="brand-mark" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <circle cx="10.5" cy="10.5" r="5.5" />
+                <path strokeLinecap="square" d="M15 15l4.5 4.5" />
+              </svg>
+            </span>
+            <span className="brand-name">Reddit Search</span>
+          </button>
+
+          <div className="nav__right">
+            {status && (
+              <span className="nav__meta">
+                {indexedDocs.toLocaleString()} indexed · {subCount} subreddits
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn btn--secondary theme-toggle"
+              onClick={() => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            >
+              {theme === 'light' ? 'Dark' : 'Light'}
+            </button>
+            <a
+              href={swaggerUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="nav__link"
+            >
+              <span>API docs</span>
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" style={{ width: '14px', height: '14px' }}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+              </svg>
+            </a>
+          </div>
         </div>
       </header>
 
-      {/* Search and Dashboard Grid */}
-      <main style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-        <SearchBar onSearch={handleSearch} initialValue={query} />
-
-        <div className="dashboard">
-          {/* Sidebar Filters */}
-          <Filters
-            subreddits={subreddits}
-            selectedSubreddit={selectedSubreddit}
-            onSubredditSelect={handleSubredditSelect}
-            sortBy={sortBy}
-            onSortChange={handleSortChange}
-            onIngestTrigger={handleIngestTrigger}
-          />
-
-          {/* Results Area */}
-          <div className="content-area">
-            <div className="results-header">
-              <div className="results-count">
-                {isLoading ? (
-                  <span>Searching...</span>
-                ) : (
-                  <>
-                    Found <span>{totalHits.toLocaleString()}</span> results
-                    {selectedSubreddit && <> in <span>r/{selectedSubreddit}</span></>}
-                  </>
-                )}
-              </div>
+      <main id="main-content" className="page-main">
+        <div className="wrap">
+          <section className="search-hero" aria-labelledby="page-heading">
+            <div className="search-hero__top">
+              <h1 id="page-heading" className="search-hero__title">
+                Search indexed Reddit posts
+              </h1>
+              <span className="search-hero__fact">
+                BM25 · log2p(score) · 7d decay
+              </span>
             </div>
+            <SearchBar onSearch={handleSearch} value={query} />
+          </section>
 
-            <ResultsList
-              results={results}
-              isLoading={isLoading}
-              onPostSelect={setSelectedPostId}
+          <div className="workspace">
+            <Filters
+              subreddits={subreddits}
+              selectedSubreddits={selectedSubreddits}
+              onToggleSubreddit={handleToggleSubreddit}
+              onClearSubreddits={handleClearSubreddits}
+              sortBy={sortBy}
+              onSortChange={handleSortChange}
+              status={status}
+              pending={pending}
+              onIngest={handleIngest}
+              onSeed={handleSeed}
+              onReindex={handleReindex}
             />
 
-            {/* Pagination Controls */}
-            {totalPages > 1 && !isLoading && (
-              <div className="pagination">
-                <button
-                  className="page-btn"
-                  disabled={page === 0}
-                  onClick={() => setPage(prev => prev - 1)}
-                  aria-label="Previous Page"
-                >
-                  &larr;
-                </button>
-                <span className="page-info">
-                  Page <strong>{page + 1}</strong> of <strong>{totalPages}</strong>
-                </span>
-                <button
-                  className="page-btn"
-                  disabled={page >= totalPages - 1}
-                  onClick={() => setPage(prev => prev + 1)}
-                  aria-label="Next Page"
-                >
-                  &rarr;
-                </button>
+            <section className="content-area" aria-label="Search results">
+              <div className="results-toolbar">
+                <div className="results-count">
+                  {isLoading ? (
+                    <span>Searching...</span>
+                  ) : searchError ? (
+                    <span>Search unavailable</span>
+                  ) : (
+                    <>
+                      <strong>{totalHits.toLocaleString()}</strong> results
+                      {selectedSubreddits.length > 0 && (
+                        <>
+                          {' '}in{' '}
+                          <strong>{selectedSubreddits.map((s) => `r/${s}`).join(', ')}</strong>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+                {totalPages > 1 && !isLoading && !searchError && (
+                  <span className="page-info">
+                    Page <strong>{page + 1}</strong> of <strong>{totalPages}</strong>
+                  </span>
+                )}
               </div>
-            )}
+
+              {searchError ? (
+                <div className="error-banner" role="alert">
+                  <div className="error-banner__body">
+                    <strong className="error-banner__title">Could not complete search</strong>
+                    <p className="error-banner__msg">{searchError}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--secondary"
+                    onClick={() => setRefreshKey((prev) => prev + 1)}
+                  >
+                    Retry search
+                  </button>
+                </div>
+              ) : showOnboarding ? (
+                <OnboardingCard
+                  onSeed={handleSeed}
+                  seeding={Boolean(pending.seed)}
+                  redditApiConfigured={status?.redditApiConfigured === true}
+                />
+              ) : (
+                <ResultsList
+                  results={results}
+                  isLoading={isLoading}
+                  onPostSelect={setSelectedPostId}
+                />
+              )}
+
+              {totalPages > 1 && !isLoading && !searchError && (
+                <nav className="pagination" aria-label="Search results pagination">
+                  <span className="page-info">
+                    Page <strong>{page + 1}</strong> of <strong>{totalPages}</strong>
+                  </span>
+                  <div className="page-controls">
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      disabled={page === 0}
+                      onClick={() => setPage((prev) => prev - 1)}
+                      aria-label="Previous Page"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      disabled={page >= totalPages - 1}
+                      onClick={() => setPage((prev) => prev + 1)}
+                      aria-label="Next Page"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </nav>
+              )}
+            </section>
           </div>
         </div>
       </main>
 
-      {/* Post Detail Modal */}
-      {selectedPostId && (
-        <div className="modal-overlay" onClick={() => setSelectedPostId(null)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <button className="modal-close" onClick={() => setSelectedPostId(null)} aria-label="Close modal">
-              &times;
-            </button>
-            
-            <div className="modal-body-content">
-              {modalLoading ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', padding: '1rem 0' }}>
-                  <div className="skeleton" style={{ height: '14px', width: '30%' }}></div>
-                  <div className="skeleton" style={{ height: '32px', width: '90%' }}></div>
-                  <div className="skeleton" style={{ height: '200px', width: '100%' }}></div>
-                </div>
-              ) : selectedPostDetails ? (
-                <>
-                  {/* Meta */}
-                  <div className="result-meta" style={{ fontSize: '0.85rem' }}>
-                    <span className="result-subreddit" style={{ fontSize: '0.9rem' }}>r/{selectedPostDetails.subreddit}</span>
-                    <span>•</span>
-                    <span className="result-author">Posted by u/{selectedPostDetails.author}</span>
-                    <span>•</span>
-                    <span className="result-time">{new Date(selectedPostDetails.createdUtc).toLocaleString()}</span>
-                  </div>
-
-                  {/* Title */}
-                  <h2 style={{ fontFamily: 'var(--font-title)', fontSize: '1.75rem', fontWeight: 700, lineHeight: 1.3 }}>
-                    {selectedPostDetails.title}
-                  </h2>
-
-                  {/* Body Text */}
-                  {selectedPostDetails.selftext ? (
-                    <div className="modal-body-text">{selectedPostDetails.selftext}</div>
-                  ) : (
-                    <div style={{ padding: '1.5rem', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '10px', color: '#64748b', fontSize: '0.95rem', fontStyle: 'italic' }}>
-                      This is a link post.
-                    </div>
-                  )}
-
-                  {/* URL / Link detail if external */}
-                  {selectedPostDetails.url && !selectedPostDetails.url.includes('reddit.com') && (
-                    <div style={{ marginTop: '0.5rem' }}>
-                      <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block', marginBottom: '0.5rem' }}>External Link:</span>
-                      <a href={selectedPostDetails.url} target="_blank" rel="noopener noreferrer" className="btn-primary" style={{ fontSize: '0.9rem' }}>
-                        <span>Open External Link</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" style={{ width: '14px', height: '14px' }}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                        </svg>
-                      </a>
-                    </div>
-                  )}
-
-                  {/* Stats & Actions Footer */}
-                  <div className="result-footer" style={{ marginTop: '1.5rem', paddingTo: '1.5rem' }}>
-                    <div className="stat-item score">
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 10.5 12 3m0 0 7.5 7.5M12 3v18" />
-                      </svg>
-                      <span>{selectedPostDetails.score.toLocaleString()} upvotes</span>
-                    </div>
-                    <div className="stat-item">
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 18.09c-.437-.099-.9-.12-1.348-.1h-.116a.8.8 0 0 1-.734-1.218A5.961 5.961 0 0 0 4.5 15.06a7.485 7.485 0 0 1-.5-3.06C4 7.444 8.03 3.75 13 3.75s9 3.694 9 8.25Z" />
-                      </svg>
-                      <span>{selectedPostDetails.numComments.toLocaleString()} comments</span>
-                    </div>
-                    
-                    <a
-                      href={selectedPostDetails.permalink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-primary"
-                      style={{ marginLeft: 'auto' }}
-                    >
-                      <span>View on Reddit</span>
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" style={{ width: '14px', height: '14px' }}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
-                      </svg>
-                    </a>
-                  </div>
-                </>
-              ) : (
-                <div style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>
-                  Could not load post details.
-                </div>
-              )}
-            </div>
-          </div>
+      {alertMessage && (
+        <div role="status" className={`toast-alert toast-${alertMessage.type}`}>
+          {alertMessage.message}
         </div>
       )}
-    </div>
+
+      {selectedPostId && (
+        <PostModal
+          postId={selectedPostId}
+          onClose={() => setSelectedPostId(null)}
+        />
+      )}
+    </>
   );
 }

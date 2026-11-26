@@ -1,89 +1,56 @@
 # Reddit Search Engine
 
-A high-fidelity full-stack search engine built to fetch, index, search, and autocomplete posts from live Reddit streams. 
+A full-stack search engine that ingests Reddit posts (live via OAuth2 or offline via bundled sample data), persists raw records in **PostgreSQL 15**, indexes them into **Elasticsearch 8.13.4**, and serves hybrid BM25 + engagement + recency search and dual-layer autocomplete through a **Spring Boot 3.3** API and **React 19 (Vite 8)** web UI.
 
-The application utilizes **Java + Spring Boot** for the backend, **PostgreSQL** as the primary storage layer, **Elasticsearch** for relevance-based search indexing, and **React (Vite)** for the responsive frontend web interface.
+## Project Documentation
 
----
-
-## Architecture Overview
-
-```
-┌─────────────────┐      ┌──────────────────────┐      ┌───────────────────┐
-│  Reddit API      │ ---> │ Ingestion Service     │ ---> │ Postgres (raw      │
-│  (OAuth2)        │      │ (Spring Scheduler)    │      │ post storage)      │
-└─────────────────┘      └──────────────────────┘      └─────────┬──────────┘
-                                                                    │
-                                                                    v
-                                                          ┌───────────────────┐
-                                                          │ Indexer Service    │
-                                                          │ (maps Post -> ES   │
-                                                          │  document)         │
-                                                          └─────────┬──────────┘
-                                                                    v
-                                                          ┌───────────────────┐
-                                                          │  Elasticsearch     │
-                                                          │  (reddit_posts     │
-                                                          │   index)           │
-                                                          └─────────┬──────────┘
-                                                                    v
-┌─────────────────┐      ┌──────────────────────┐      ┌───────────────────┐
-│  Frontend        │ <--- │ Spring Boot REST API │ <--- │  Search / Autocomplete │
-│  (React + Vite)  │      │ /search, /autocomplete│      │  Service            │
-└─────────────────┘      └──────────────────────┘      └───────────────────┘
-```
-
-- **PostgreSQL**: System of record containing raw, unmodified Reddit posts (enforces de-duplication with `ON CONFLICT DO UPDATE` so post upvotes/comments stay fresh).
-- **Elasticsearch**: A derived search index populated by the indexer. Features custom analyzer mapping with `search_as_you_type` capabilities for autocomplete suggestion strings.
-- **Relevance Ranking**: BM25 query relevance boosted by post upvotes count (`log1p(score)`) and recency decay factor (using a Gaussian curve peaking at current time and decaying by 50% over 7 days).
+- **[PROJECT_OVERVIEW.md](file:///d:/github/RedditSearchEngine/PROJECT_OVERVIEW.md)** — Architecture, data models, hybrid ranking formula, dual autocomplete design, and full REST API reference.
+- **[BUILD_PHASES.md](file:///d:/github/RedditSearchEngine/BUILD_PHASES.md)** — Phase-by-phase breakdown (Phases 1–9 + Phase 10 scaling roadmap) and key engineering decisions.
+- **[PROJECT_STATUS.md](file:///d:/github/RedditSearchEngine/PROJECT_STATUS.md)** — Completion checklist across all phases, bug fixes applied, and the complete backend + frontend test case matrix.
+- **[reddit-search-engine-spec.md](file:///d:/github/RedditSearchEngine/reddit-search-engine-spec.md)** — Original system specification.
 
 ---
 
-## Prerequisites
+## Quickstart (Zero Reddit Credentials Required)
 
-Before running the application, make sure you have installed:
-1. **Java 17 JDK**
-2. **Maven 3.9+**
-3. **Docker & Docker Compose**
-4. **Node.js (v18+) and npm**
+> **100% Free Live Reddit Ingestion (Zero API Keys Required)**: Since late 2025, Reddit's *Responsible Builder Policy* requires pre-approval for new OAuth apps. When `REDDIT_*` credentials are left blank, the backend **automatically fetches real Reddit posts for free** via the open **Arctic Shift** public archive API (`https://arctic-shift.photon-reddit.com/api/posts/search`) — no API key, no credit card, and no approval needed. (Offline bundled sample data is also built in via `POST /api/admin/seed`.)
 
----
+### Option A — Local Dev (Docker Infra + Local Backend & Frontend)
 
-## Step 1: Start Infrastructure (Postgres + Elasticsearch)
+1. **Start PostgreSQL 15 & Elasticsearch 8.13.4**:
+   ```bash
+   docker compose up -d
+   ```
+2. **Run the Spring Boot backend** (port `8080`, Swagger UI at `http://localhost:8080/swagger-ui/index.html`):
+   ```bash
+   cd backend
+   mvn spring-boot:run
+   ```
+3. **Run the React frontend** (port `5173`):
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+   Open **`http://localhost:5173`**.
 
-Start the required PostgreSQL and Elasticsearch instances locally using Docker Compose. In the project root, run:
+### Option B — Full Containerized Stack (Infra + Backend + Nginx Frontend + Kibana)
 
 ```bash
-docker-compose up -d
+cp .env.example .env   # optional: customize settings or add Reddit credentials
+docker compose --profile app up -d --build
 ```
-
-- **PostgreSQL**: Accessible at `localhost:5432` (Username: `reddit_user`, Password: `reddit_password`, DB: `reddit_db`)
-- **Elasticsearch**: Accessible at `http://localhost:9200` (Security disabled for development)
-- **Kibana (Optional)**: Explore search indices at `http://localhost:5601`
-
----
-
-## Step 2: Register a Reddit App (Get API Credentials)
-
-The ingestion service retrieves live data from the Reddit API. You must register a script app to get credentials:
-
-1. Go to your Reddit App Preferences: **https://www.reddit.com/prefs/apps**
-2. Click **create app** or **create another app** at the bottom.
-3. Select **script** as the app type.
-4. Input details:
-   - **name**: `RedditSearchEngine`
-   - **redirect uri**: `http://localhost:8080/callback`
-5. Click **create app** and note down:
-   - **Client ID**: The alphanumeric ID displayed under the app name.
-   - **Client Secret**: The secret value.
+- **Web UI**: `http://localhost:3000`
+- **Backend API / Swagger**: `http://localhost:8080/swagger-ui/index.html`
+- **Kibana**: `http://localhost:5601`
 
 ---
 
-## Step 3: Run the Backend
+## Enabling Live Reddit Ingestion (Optional)
 
-Configure your Reddit credentials as environment variables and start the Spring Boot backend server.
+Once you have an approved Reddit **script** app from `https://www.reddit.com/prefs/apps`, set the following environment variables (or add them to `.env`):
 
-### Windows (PowerShell)
+### PowerShell
 ```powershell
 $env:REDDIT_CLIENT_ID="YOUR_CLIENT_ID"
 $env:REDDIT_CLIENT_SECRET="YOUR_CLIENT_SECRET"
@@ -91,54 +58,35 @@ $env:REDDIT_USERNAME="YOUR_REDDIT_USERNAME"
 $env:REDDIT_PASSWORD="YOUR_REDDIT_PASSWORD"
 $env:REDDIT_USER_AGENT="RedditSearchEngine/0.1 by YOUR_REDDIT_USERNAME"
 $env:REDDIT_TRACKED_SUBREDDITS="programming,java,springboot,elasticsearch"
-
-cd backend
-mvn spring-boot:run
+# Optional: protect /api/admin/** with an X-Admin-Key header
+$env:ADMIN_API_KEY="change-me"
 ```
-
-### Linux / macOS (Bash)
-```bash
-export REDDIT_CLIENT_ID="YOUR_CLIENT_ID"
-export REDDIT_CLIENT_SECRET="YOUR_CLIENT_SECRET"
-export REDDIT_USERNAME="YOUR_REDDIT_USERNAME"
-export REDDIT_PASSWORD="YOUR_REDDIT_PASSWORD"
-export REDDIT_USER_AGENT="RedditSearchEngine/0.1 by YOUR_REDDIT_USERNAME"
-export REDDIT_TRACKED_SUBREDDITS="programming,java,springboot,elasticsearch"
-
-cd backend
-mvn spring-boot:run
-```
-
-The server starts on port `8080`. 
-- **Swagger Documentation**: Browse available routes at `http://localhost:8080/swagger-ui/index.html`
 
 ---
 
-## Step 4: Run the Frontend
-
-The React frontend utilizes Vite and proxies requests to the backend server.
+## Running Tests & Static Checks
 
 ```bash
-cd frontend
-npm install
-npm run dev
-```
+# Backend unit, @WebMvcTest, and Testcontainers (Postgres 15 + Elasticsearch 8.13.4) integration tests
+cd backend && mvn test
 
-The frontend local server starts on: **`http://localhost:5173`**
+# Frontend lint, production build, and Vitest component/integration tests
+cd frontend && npm run lint && npm run build && npm test
+```
 
 ---
 
-## API Documentation
+## REST API Overview
 
-### REST Routes:
-- **`GET /api/search?q={query}&subreddit={subreddit}&sortBy={sortBy}&page={page}&size={size}`**
-  - Performs full-text search using BM25 boosted by upvotes count and recency.
-  - `sortBy` options: `relevance` (default), `top` (upvote count descending), `newest` (date descending).
-- **`GET /api/autocomplete?prefix={prefix}`**
-  - Autocomplete search suggestions (returns list of matching post title strings).
-- **`GET /api/subreddits`**
-  - Lists the configured tracked subreddits.
-- **`GET /api/posts/{id}`**
-  - Fetches the details of a single post by its unique ID.
-- **`POST /api/admin/ingest/{subreddit}?limit={limit}`**
-  - Manually trigger post ingestion for administrative/testing purposes.
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/search?q=&subreddit=&sortBy=&page=&size=` | Full-text search (`subreddit` repeatable; `sortBy`: `relevance`, `top`, `newest`) |
+| `GET` | `/api/autocomplete?prefix=` | Post title autocomplete (`search_as_you_type`) |
+| `GET` | `/api/autocomplete/queries?prefix=` | Popular historical search queries (in-memory prefix Trie) |
+| `GET` | `/api/posts/{id}` | Single post details from PostgreSQL |
+| `GET` | `/api/subreddits` | Configured tracked subreddits |
+| `GET` | `/api/status` | Postgres & Elasticsearch counts + Reddit credential status |
+| `POST` | `/api/admin/ingest/{subreddit}?limit=25` | Pull & index newest posts from `/r/{subreddit}/new` |
+| `POST` | `/api/admin/backfill/{subreddit}?t=day&limit=50` | Backfill top posts from `/r/{subreddit}/top` |
+| `POST` | `/api/admin/seed` | Load bundled sample dataset |
+| `POST` | `/api/admin/reindex` | Rebuild Elasticsearch index from PostgreSQL |

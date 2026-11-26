@@ -1,0 +1,178 @@
+[
+  {
+    "id": "t3_seed001",
+    "subreddit": "programming",
+    "title": "Understanding distributed systems consensus: Raft vs Paxos in production",
+    "selftext": "After running multi-region stateful clusters for five years, here is a practical breakdown of leader election, log replication, split-brain prevention, and quorum trade-offs in Raft and Multi-Paxos.",
+    "author": "systems_scribe",
+    "url": null,
+    "score": 642,
+    "numComments": 118,
+    "ageHours": 6.0
+  },
+  {
+    "id": "t3_seed002",
+    "subreddit": "programming",
+    "title": "Why every search engine eventually pairs BM25 with popularity and recency signals",
+    "selftext": "Pure lexical BM25 treats a zero-upvote post and a widely vetted explanation identically if term frequency matches. Combining log-damped engagement with Gaussian time decay fixes cold-start ranking.",
+    "author": "ir_engineer",
+    "url": null,
+    "score": 489,
+    "numComments": 74,
+    "ageHours": 14.0
+  },
+  {
+    "id": "t3_seed003",
+    "subreddit": "programming",
+    "title": "Zero-upvote brand new post on distributed tracing with OpenTelemetry",
+    "selftext": "Just published this walkthrough on propagating W3C trace context across HTTP and Kafka boundaries without losing spans during async retries.",
+    "author": "fresh_poster",
+    "url": "https://opentelemetry.io/docs/",
+    "score": 0,
+    "numComments": 0,
+    "ageHours": 0.5
+  },
+  {
+    "id": "t3_seed004",
+    "subreddit": "programming",
+    "title": "Designing idempotent PostgreSQL upserts for high-throughput ingestion pipelines",
+    "selftext": "Using INSERT ... ON CONFLICT DO UPDATE keeps your primary relational store as a clean system of record while downstream search indices can be rebuilt anytime.",
+    "author": "pg_artisan",
+    "url": null,
+    "score": 315,
+    "numComments": 49,
+    "ageHours": 28.0
+  },
+  {
+    "id": "t3_seed005",
+    "subreddit": "java",
+    "title": "Java 21 virtual threads under real JDBC and HTTP workloads: benchmarks and pitfalls",
+    "selftext": "Virtual threads shine on I/O-bound services, but watch out for synchronized blocks around socket reads and connection pool sizing when migrating existing services.",
+    "author": "jvm_mechanic",
+    "url": null,
+    "score": 731,
+    "numComments": 162,
+    "ageHours": 9.0
+  },
+  {
+    "id": "t3_seed006",
+    "subreddit": "java",
+    "title": "Modern HTTP calls in Java: migrating from RestTemplate to Spring RestClient",
+    "selftext": "RestClient gives a fluent synchronous API on top of the JDK HttpClient without pulling reactive WebFlux into a servlet application. Great fit for OAuth2 client integrations.",
+    "author": "clean_beans",
+    "url": null,
+    "score": 284,
+    "numComments": 41,
+    "ageHours": 20.0
+  },
+  {
+    "id": "t3_seed007",
+    "subreddit": "java",
+    "title": "Building a thread-safe prefix Trie in Java with ReadWriteLock and LongAdder",
+    "selftext": "When serving low-latency query autocomplete from memory, separating read-heavy prefix lookups from frequency increments keeps p99 latency under a millisecond.",
+    "author": "ds_craft",
+    "url": null,
+    "score": 198,
+    "numComments": 27,
+    "ageHours": 42.0
+  },
+  {
+    "id": "t3_seed008",
+    "subreddit": "java",
+    "title": "Garbage collection tuning notes: ZGC vs G1GC on 4 GB container heaps",
+    "selftext": "Generational ZGC dramatically cut tail latency spikes in our search API containers, though G1GC still uses slightly less resident memory on small heaps.",
+    "author": "heap_watcher",
+    "url": null,
+    "score": 412,
+    "numComments": 83,
+    "ageHours": 60.0
+  },
+  {
+    "id": "t3_seed009",
+    "subreddit": "springboot",
+    "title": "Spring Boot 3.3 structured error handling with @RestControllerAdvice and records",
+    "selftext": "Returning empty 500 responses makes frontend debugging painful. A focused @RestControllerAdvice mapping domain exceptions to HTTP 400, 401, 502, and 503 keeps APIs predictable.",
+    "author": "boot_builder",
+    "url": null,
+    "score": 356,
+    "numComments": 52,
+    "ageHours": 11.0
+  },
+  {
+    "id": "t3_seed010",
+    "subreddit": "springboot",
+    "title": "Integration testing Spring Boot with Testcontainers for PostgreSQL and Elasticsearch",
+    "selftext": "Spinning up disposable Postgres and Elasticsearch containers with @ServiceConnection catches mapping mismatches and native SQL bugs long before production.",
+    "author": "test_pilot",
+    "url": null,
+    "score": 520,
+    "numComments": 91,
+    "ageHours": 18.0
+  },
+  {
+    "id": "t3_seed011",
+    "subreddit": "springboot",
+    "title": "Hardening @Scheduled ingestion tasks: rate limits, exponential backoff, and graceful skip",
+    "selftext": "Scheduled pollers against third-party APIs should honor Retry-After headers, refresh expired OAuth tokens on 401, and stay quiet when credentials are intentionally unset in local dev.",
+    "author": "resilient_ops",
+    "url": null,
+    "score": 247,
+    "numComments": 34,
+    "ageHours": 33.0
+  },
+  {
+    "id": "t3_seed012",
+    "subreddit": "springboot",
+    "title": "Spring Data Elasticsearch NativeQuery recipes for function_score and bool filters",
+    "selftext": "Combining multi_match across boosted title and body fields with terms filtering and custom decay functions using the typed Elasticsearch Java client.",
+    "author": "elastic_spring",
+    "url": null,
+    "score": 189,
+    "numComments": 22,
+    "ageHours": 50.0
+  },
+  {
+    "id": "t3_seed013",
+    "subreddit": "elasticsearch",
+    "title": "Autocomplete in Elasticsearch 8: search_as_you_type vs edge_ngram vs completion suggester",
+    "selftext": "The search_as_you_type field type automatically indexes 2-gram and 3-gram subfields alongside edge shingles, making multi-word bool_prefix queries work out of the box.",
+    "author": "shard_whisperer",
+    "url": null,
+    "score": 578,
+    "numComments": 96,
+    "ageHours": 8.0
+  },
+  {
+    "id": "t3_seed014",
+    "subreddit": "elasticsearch",
+    "title": "Beware log1p on zero-valued fields inside Elasticsearch function_score multiply queries",
+    "selftext": "In Elasticsearch field_value_factor, log1p computes log10(1 + v). When v is 0, log10(1) equals 0, multiplying your carefully tuned BM25 relevance score down to zero! Use log2p instead.",
+    "author": "ranking_detective",
+    "url": null,
+    "score": 612,
+    "numComments": 104,
+    "ageHours": 4.0
+  },
+  {
+    "id": "t3_seed015",
+    "subreddit": "elasticsearch",
+    "title": "Zero-reindex schema evolution: keeping PostgreSQL as system of record for Elasticsearch",
+    "selftext": "Whenever you tweak analyzers, stemmers, or subfields on an Elasticsearch index, being able to drop and rebuild the index directly from PostgreSQL in seconds is a superpower.",
+    "author": "index_architect",
+    "url": null,
+    "score": 334,
+    "numComments": 45,
+    "ageHours": 26.0
+  },
+  {
+    "id": "t3_seed016",
+    "subreddit": "elasticsearch",
+    "title": "Keeping elasticsearch-java client and Elasticsearch server versions aligned in Docker Compose",
+    "selftext": "Spring Boot 3.3 ships elasticsearch-java 8.13.x. Running an older 8.11 container risks wire compatibility surprises; pinning both to 8.13.4 keeps local dev and CI identical.",
+    "author": "cluster_gardener",
+    "url": null,
+    "score": 143,
+    "numComments": 19,
+    "ageHours": 72.0
+  }
+]

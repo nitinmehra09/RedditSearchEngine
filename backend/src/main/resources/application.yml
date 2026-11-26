@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 spring:
   application:
@@ -12,13 +12,13 @@ spring:
     driver-class-name: org.postgresql.Driver
 
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
 
   elasticsearch:
     uris: http://${ELASTICSEARCH_HOST:localhost}:${ELASTICSEARCH_PORT:9200}
@@ -35,10 +35,36 @@ reddit:
     auth-url: https://www.reddit.com/api/v1/access_token
     base-url: https://oauth.reddit.com
     tracked-subreddits: ${REDDIT_TRACKED_SUBREDDITS:programming,java,springboot,elasticsearch}
+    max-retries: 3
+  arctic-shift:
+    # 100% free, unauthenticated public Reddit archive API used automatically when Reddit OAuth keys are unset.
+    enabled: ${ARCTIC_SHIFT_ENABLED:true}
+    base-url: ${ARCTIC_SHIFT_BASE_URL:https://arctic-shift.photon-reddit.com}
+  ingestion:
+    # Scheduled polling of each tracked subreddit's latest posts.
+    enabled: ${INGESTION_ENABLED:true}
+    rate-ms: ${INGESTION_RATE_MS:300000}
+    initial-delay-ms: ${INGESTION_INITIAL_DELAY_MS:3000}
+    limit-per-subreddit: ${INGESTION_LIMIT:25}
+
+app:
+  admin:
+    # When set, /api/admin/** requires header "X-Admin-Key: <value>". Blank = open (dev only).
+    api-key: ${ADMIN_API_KEY:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:3000}
+  seed:
+    # Load bundled sample posts at startup when the search index is empty AND Reddit is not configured.
+    load-if-empty: ${SEED_IF_EMPTY:true}
+    resource: classpath:seed/sample-posts.json
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
 
 logging:
   level:
     root: INFO
     com.example.redditsearch: DEBUG
-    org.hibernate.SQL: DEBUG
-    org.springframework.data.elasticsearch.client.LOGGER: DEBUG
+    # Set to TRACE to log raw Elasticsearch requests/responses
+    tracer: INFO

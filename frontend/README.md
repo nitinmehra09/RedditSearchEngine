@@ -1,16 +1,19 @@
-# React + Vite
+# Reddit Search Engine — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Single-page React 19 + Vite 8 web interface for searching, filtering, and autocompleting indexed Reddit posts.
 
-Currently, two official plugins are available:
+## Commands
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install      # install dependencies
+npm run dev      # start local dev server on http://localhost:5173 (proxies /api -> :8080)
+npm run build    # build production bundle into dist/
+npm run lint     # run oxlint static checks
+npm test         # run Vitest + Testing Library unit/component suite
+```
 
-## React Compiler
+## Environment Variables
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_ADMIN_API_KEY` | *(unset)* | Optional key sent as `X-Admin-Key` header on `/api/admin/*` requests when the backend sets `ADMIN_API_KEY`. |

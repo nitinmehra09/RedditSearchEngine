@@ -1,5 +1,5 @@
-version: '3.8'
-
+# Infrastructure only (default):      docker compose up -d
+# Full stack (infra + backend + UI):   docker compose --profile app up -d --build
 services:
   postgres:
     image: postgres:15-alpine
@@ -9,14 +9,20 @@ services:
       POSTGRES_USER: reddit_user
       POSTGRES_PASSWORD: reddit_password
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5435}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reddit_user -d reddit_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     networks:
       - reddit-network
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.1
+    # Keep in sync with the elasticsearch-java client managed by Spring Boot (3.3.1 -> 8.13.4)
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.4
     container_name: reddit-elasticsearch
     environment:
       - discovery.type=single-node
@@ -31,11 +37,16 @@ services:
       - "9200:9200"
     volumes:
       - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
     networks:
       - reddit-network
 
   kibana:
-    image: docker.elastic.co/kibana/kibana:8.11.1
+    image: docker.elastic.co/kibana/kibana:8.13.4
     container_name: reddit-kibana
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
@@ -43,6 +54,39 @@ services:
       - "5601:5601"
     depends_on:
       - elasticsearch
+    profiles: ["kibana", "app"]
+    networks:
+      - reddit-network
+
+  backend:
+    build: ./backend
+    container_name: reddit-backend
+    profiles: ["app"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_HOST: postgres
+      ELASTICSEARCH_HOST: elasticsearch
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - reddit-network
+
+  frontend:
+    build: ./frontend
+    container_name: reddit-frontend
+    profiles: ["app"]
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
     networks:
       - reddit-network
 

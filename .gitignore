@@ -1,0 +1,32 @@
+# ---- Java / Maven ----
+backend/target/
+target/
+*.class
+*.jar
+*.war
+hs_err_pid*.log
+
+# ---- Node / Vite ----
+node_modules/
+frontend/dist/
+dist-ssr/
+*.local
+
+# ---- Environment / secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- IDE / OS ----
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# ---- Logs & tool state ----
+logs/
+*.log
+.taste-skill/
+video/out/

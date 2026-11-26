@@ -1,78 +1,60 @@
 package com.example.redditsearch.ingestion;
 
+import com.example.redditsearch.config.IngestionProperties;
 import com.example.redditsearch.config.RedditApiConfig;
-import com.example.redditsearch.indexing.ElasticsearchIndexer;
-import com.example.redditsearch.model.RedditPost;
-import com.example.redditsearch.repository.RedditPostRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Periodically ingests the latest posts of every tracked subreddit using the active live source
+ * (Reddit OAuth2 if configured, otherwise the free Arctic Shift public archive).
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class IngestionScheduler {
 
     private final RedditApiConfig config;
-    private final RedditApiClient redditApiClient;
-    private final RedditPostRepository postRepository;
-    private final ElasticsearchIndexer elasticsearchIndexer;
+    private final IngestionProperties properties;
+    private final IngestionService ingestionService;
+    private final AtomicBoolean warnedUnconfigured = new AtomicBoolean(false);
 
-    /**
-     * Periodically runs the ingestion process for all tracked subreddits.
-     * Rate is configurable in application.yml, defaulting to 5 minutes (300000ms).
-     */
-    @Scheduled(fixedRateString = "${reddit.scheduler.rate:300000}")
-    public void runScheduledIngestion() {
-        List<String> subreddits = config.getTrackedSubreddits();
-        if (subreddits == null || subreddits.isEmpty()) {
-            log.warn("No subreddits configured for ingestion.");
-            return;
+    @Scheduled(fixedRateString = "${reddit.ingestion.rate-ms:300000}",
+            initialDelayString = "${reddit.ingestion.initial-delay-ms:3000}")
+    public List<IngestionResult> runScheduledIngestion() {
+        if (!properties.isEnabled()) {
+            return List.of();
+        }
+        if (!config.isConfigured() && !ingestionService.isLiveIngestionAvailable()) {
+            if (warnedUnconfigured.compareAndSet(false, true)) {
+                log.warn("No live ingestion source enabled - scheduled ingestion is skipped.");
+            }
+            return List.of();
         }
 
-        log.info("Starting scheduled ingestion for subreddits: {}", subreddits);
+        List<String> subreddits = config.getNormalizedSubreddits();
+        if (subreddits.isEmpty()) {
+            log.warn("No subreddits configured for ingestion.");
+            return List.of();
+        }
+
+        log.info("Starting scheduled ingestion (source={}) for subreddits: {}",
+                ingestionService.activeSourceName(), subreddits);
+        List<IngestionResult> results = new ArrayList<>();
         for (String subreddit : subreddits) {
             try {
-                ingestSubreddit(subreddit, 25);
+                results.add(ingestionService.ingestNew(subreddit, properties.getLimitPerSubreddit()));
             } catch (Exception e) {
-                log.error("Scheduled ingestion failed for subreddit r/{}", subreddit, e);
-                // Continue to next subreddit
+                log.error("Scheduled ingestion failed for r/{}: {}", subreddit, e.getMessage());
             }
         }
-        log.info("Scheduled ingestion run completed.");
-    }
-
-    /**
-     * Ingests posts for a specific subreddit and synchronizes them to PostgreSQL and Elasticsearch.
-     *
-     * @param subreddit The subreddit to ingest
-     * @param limit     The number of posts to fetch
-     * @return List of ingested posts
-     */
-    public List<RedditPost> ingestSubreddit(String subreddit, int limit) {
-        log.info("Triggered ingestion for r/{} (limit: {})", subreddit, limit);
-        List<RedditPost> posts = redditApiClient.fetchNewPosts(subreddit, limit);
-
-        if (!posts.isEmpty()) {
-            // 1. Save to PostgreSQL (Upsert to prevent duplicates and update scores)
-            postRepository.upsertAll(posts);
-            log.info("Saved {} posts from r/{} to database", posts.size(), subreddit);
-
-            // 2. Synchronize to Elasticsearch
-            try {
-                elasticsearchIndexer.indexPosts(posts);
-                log.info("Indexed {} posts from r/{} to Elasticsearch", posts.size(), subreddit);
-            } catch (Exception e) {
-                log.error("Failed to index posts from r/{} to Elasticsearch. Postgres storage is intact.", subreddit, e);
-            }
-        } else {
-            log.info("No posts fetched for r/{}", subreddit);
-        }
-
-        return posts;
+        log.info("Scheduled ingestion run completed: {}/{} subreddits succeeded", results.size(), subreddits.size());
+        return results;
     }
 }
-
